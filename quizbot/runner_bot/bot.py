@@ -1,7 +1,6 @@
-
 """
-Advance Quiz Bot — Creator Bot
-FloodWait protection and safe startup retry.
+Advance Quiz Bot — Runner Bot
+python-telegram-bot application startup and lifecycle.
 """
 
 from __future__ import annotations
@@ -9,113 +8,54 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from pyrogram import Client
-from pyrogram.errors import FloodWait
+from telegram.ext import Application
 
 from quizbot.shared import config
 
 logger = logging.getLogger(__name__)
 
 
-def build_client() -> Client:
-    """Build Creator Bot client with persistent session."""
+def build_application() -> Application:
+    """Construct the Runner Bot python-telegram-bot Application."""
+    if not config.RUNNER_BOT_TOKEN:
+        raise RuntimeError("RUNNER_BOT_TOKEN is not set")
 
-    return Client(
-        "creator_bot",
-        api_id=config.API_ID,
-        api_hash=config.API_HASH,
-        bot_token=config.CREATOR_BOT_TOKEN,
-        workers=50,
-    )
+    application = Application.builder().token(config.RUNNER_BOT_TOKEN).build()
+
+    from .handlers import register
+
+    register(application)
+    return application
 
 
-async def wait_for_retry(
-    stop_event: asyncio.Event,
-    seconds: int,
-) -> None:
-    """Wait without blocking other bot tasks."""
-
-    logger.warning(
-        "Creator Bot waiting %s seconds before retry.",
-        seconds,
-    )
+async def run_runner_bot(stop_event: asyncio.Event | None = None) -> None:
+    """Start Runner Bot and block until stopped or cancelled."""
+    application = build_application()
+    await application.initialize()
+    await application.start()
 
     try:
-        await asyncio.wait_for(
-            stop_event.wait(),
-            timeout=seconds,
+        await application.updater.start_polling(
+            allowed_updates=["message", "callback_query", "poll_answer", "inline_query"],
+            drop_pending_updates=True,
         )
-    except asyncio.TimeoutError:
-        pass
 
+        me = await application.bot.get_me()
+        logger.info("Runner Bot started as @%s", me.username)
 
-async def run_creator_bot(
-    stop_event: asyncio.Event | None = None,
-) -> None:
-    """Start Creator Bot with FloodWait protection."""
-
-    own_event = stop_event or asyncio.Event()
-
-    while not own_event.is_set():
-
-        app = build_client()
-
-        from .handlers import register
-
+        own_event = stop_event or asyncio.Event()
+        await own_event.wait()
+    except asyncio.CancelledError:
+        raise
+    finally:
         try:
-            register(app)
-
-            await app.start()
-
-            me = await app.get_me()
-
-            logger.info(
-                "Creator Bot started as @%s",
-                me.username,
-            )
-
-            await own_event.wait()
-            return
-
-        except asyncio.CancelledError:
-            raise
-
-        except FloodWait as error:
-
-            delay = max(int(error.value), 1) + 5
-
-            logger.warning(
-                "Telegram FloodWait: waiting %s seconds.",
-                delay,
-            )
-
-            await wait_for_retry(
-                own_event,
-                delay,
-            )
-
+            await application.updater.stop()
         finally:
-
-            if app.is_connected:
-                try:
-                    await app.stop()
-
-                    logger.info(
-                        "Creator Bot stopped."
-                    )
-
-                except Exception:
-                    logger.exception(
-                        "Creator Bot shutdown error."
-                    )
+            await application.stop()
+            await application.shutdown()
+            logger.info("Runner Bot stopped.")
 
 
 if __name__ == "__main__":
-
-    logging.basicConfig(
-        level=logging.INFO,
-    )
-
-    asyncio.run(
-        run_creator_bot()
-    )
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(run_runner_bot())
