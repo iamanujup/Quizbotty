@@ -22,6 +22,7 @@ from pyrogram.types import (
 
 from quizbot.database import CreatorSettingsRepository, QuizRepository, UserRepository, get_db
 from quizbot.shared import config
+from quizbot.shared.utils.runner_link import get_runner_me
 from quizbot.shared.mini_app_link import mini_app_web_app_button
 from quizbot.shared.utils import is_premium_user
 
@@ -237,7 +238,7 @@ async def _finalize_quiz(
                 f"  Timer: {sec.get('timer', 'N/A')}s"
             )
 
-    me = await c.get_me()
+    me = await get_runner_me(c)
     kb_buttons = [
         [InlineKeyboardButton("🚀 Start", url=f"https://t.me/{me.username}?start={qid}")],
         [InlineKeyboardButton("👥 Add to Group", url=f"https://t.me/{me.username}?startgroup={qid}")],
