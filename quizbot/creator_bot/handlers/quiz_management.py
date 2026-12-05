@@ -15,6 +15,7 @@ from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMa
 
 from quizbot.database import QuizRepository, get_db
 from quizbot.shared import config
+from quizbot.shared.utils.runner_link import get_runner_me
 from quizbot.shared.utils import is_premium_user
 
 from .. import state
@@ -205,7 +206,7 @@ async def _send_search_page(c: Client, target, uid: int, term: str, offset: int)
             await target.reply(text)
         return
 
-    me = await c.get_me()
+    me = await get_runner_me(c)
     lines, buttons = [], []
     for i, q in enumerate(chunk, start=offset + 1):
         name = q.get("quiz_name", "Unnamed")[:55]
@@ -338,7 +339,7 @@ async def listquiz_cmd(c: Client, m: Message) -> None:
     if not quizzes:
         await m.reply("📋 No quizzes.")
         return
-    me = await c.get_me()
+    me = await get_runner_me(c)
     for i, q in enumerate(quizzes):
         qid = q.get("qid")
         text = (
