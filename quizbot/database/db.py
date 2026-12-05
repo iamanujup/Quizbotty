@@ -40,7 +40,11 @@ class Database:
         self._db = self._client[self.db_name]
 
         await self._client.admin.command("ping")
-        await self._ensure_indexes()
+        try:
+            await self._ensure_indexes()
+        except Exception:
+            # Index problems must never stop the bots from starting.
+            logger.exception("Index creation failed; continuing without all indexes")
 
         logger.info(
             "Database connected: MongoDB Atlas (db=%s)",
@@ -139,7 +143,13 @@ class Database:
             ("premium_until", 1),
         ])
 
-        await db.quizzes.create_index("qid", unique=True)
+        # Partial index: ignore old rows whose qid is null/missing so they
+        # can't block startup with E11000 duplicate key {qid: null}.
+        await db.quizzes.create_index(
+            "qid",
+            unique=True,
+            partialFilterExpression={"qid": {"$type": "string"}},
+        )
         await db.quizzes.create_index("creator_id")
         await db.quizzes.create_index("quiz_name")
         await db.quizzes.create_index("search_indexed")
