@@ -45,7 +45,10 @@ async def main():
     from quizbot.runner_bot.bot import run_runner_bot
     tasks.append(asyncio.create_task(resilient_runner("Runner Bot", run_runner_bot)))
 
-    if config.CREATOR_BOT_TOKEN and config.API_ID and config.API_HASH:
+    if config.CREATOR_BOT_TOKEN == config.RUNNER_BOT_TOKEN:
+        # Same token can't be polled by two clients (Telegram "Conflict" error).
+        logger.warning("Creator Bot skipped: CREATOR_BOT_TOKEN is the same as RUNNER_BOT_TOKEN")
+    elif config.CREATOR_BOT_TOKEN and config.API_ID and config.API_HASH:
         from quizbot.creator_bot.bot import run_creator_bot
         tasks.append(asyncio.create_task(resilient_runner("Creator Bot", run_creator_bot)))
     else:
