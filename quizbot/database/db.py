@@ -128,6 +128,13 @@ class Database:
             len(duplicate_ids),
         )
 
+    async def _ci(self, coll, *args, **kwargs) -> None:
+        """create_index that never raises (an index problem must not block startup)."""
+        try:
+            await coll.create_index(*args, **kwargs)
+        except Exception as exc:
+            logger.warning("create_index skipped on %s: %s", coll.name, str(exc)[:150])
+
     async def _ensure_indexes(self) -> None:
         """Create database indexes after repairing leaderboard duplicates."""
 
@@ -137,95 +144,95 @@ class Database:
         # Repair old duplicate entries before creating the unique index.
         await self._repair_leaderboard_duplicates()
 
-        await db.users.create_index("chat_id", unique=True)
-        await db.users.create_index([
+        await self._ci(db.users, "chat_id", unique=True)
+        await self._ci(db.users, [
             ("is_premium", 1),
             ("premium_until", 1),
         ])
 
         # Partial index: ignore old rows whose qid is null/missing so they
         # can't block startup with E11000 duplicate key {qid: null}.
-        await db.quizzes.create_index(
+        await self._ci(db.quizzes, 
             "qid",
             unique=True,
             partialFilterExpression={"qid": {"$type": "string"}},
         )
-        await db.quizzes.create_index("creator_id")
-        await db.quizzes.create_index("quiz_name")
-        await db.quizzes.create_index("search_indexed")
+        await self._ci(db.quizzes, "creator_id")
+        await self._ci(db.quizzes, "quiz_name")
+        await self._ci(db.quizzes, "search_indexed")
 
-        await db.auth_chats.create_index(
+        await self._ci(db.auth_chats, 
             "creator_id",
             unique=True,
         )
 
-        await db.payments.create_index("user_id")
-        await db.payments.create_index("transaction_id")
+        await self._ci(db.payments, "user_id")
+        await self._ci(db.payments, "transaction_id")
 
-        await db.ai_keys.create_index([
+        await self._ci(db.ai_keys, [
             ("user_id", 1),
             ("provider", 1),
         ])
 
-        await db.quiz_attempts.create_index(
+        await self._ci(db.quiz_attempts, 
             "attempt_id",
             unique=True,
         )
 
-        await db.quiz_attempts.create_index("user_id")
-        await db.quiz_attempts.create_index("qid")
+        await self._ci(db.quiz_attempts, "user_id")
+        await self._ci(db.quiz_attempts, "qid")
 
-        await db.leaderboard.create_index(
+        await self._ci(db.leaderboard, 
             [("qid", 1), ("user_id", 1)],
             unique=True,
         )
 
-        await db.leaderboard.create_index([
+        await self._ci(db.leaderboard, [
             ("qid", 1),
             ("score", -1),
             ("time_taken", 1),
         ])
 
-        await db.question_wrong_stats.create_index(
+        await self._ci(db.question_wrong_stats, 
             [("qid", 1), ("q_index", 1)],
             unique=True,
         )
 
-        await db.user_mistakes.create_index(
+        await self._ci(db.user_mistakes, 
             [("user_id", 1), ("qid", 1), ("q_index", 1)],
             unique=True,
         )
 
-        await db.user_mistakes.create_index("user_id")
+        await self._ci(db.user_mistakes, "user_id")
 
-        await db.creator_settings.create_index(
+        await self._ci(db.creator_settings, 
             "user_id",
             unique=True,
         )
 
-        await db.chat_settings.create_index(
+        await self._ci(db.chat_settings, 
             "chat_id",
             unique=True,
         )
 
-        await db.user_quiz_prefs.create_index(
+        await self._ci(db.user_quiz_prefs, 
             "chat_id",
             unique=True,
         )
 
-        await db.batches.create_index(
+        await self._ci(db.batches, 
             "batch_id",
             unique=True,
         )
 
-        await db.batches.create_index("creator_id")
+        await self._ci(db.batches, "creator_id")
 
-        await db.batch_access.create_index(
+        await self._ci(db.batch_access, 
             [("batch_id", 1), ("chat_id", 1)],
             unique=True,
         )
 
-        await db.batch_quizzes.create_index(
+        await self._ci(db.batch_quizzes, 
             [("batch_id", 1), ("qid", 1)],
             unique=True,
         )
